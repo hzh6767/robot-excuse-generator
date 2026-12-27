@@ -8,7 +8,7 @@
 /* Keep decorative quotes out of both clipboard and manual selection. */
 #excuse::before { content: "“"; }
 #excuse::after { content: "”"; }
-#reset { margin-top: 10px; padding-left: 0; }
+#reset-all { margin-top: 10px; padding-left: 0; }
 .quiet, .copy { min-height: 44px; font-size: .9rem; }
 .quiet { color: #1f6464; }
 .quiet:focus-visible, .primary:focus-visible { outline-color: #165657; }

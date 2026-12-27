@@ -149,7 +149,7 @@ if (typeof document !== 'undefined' && document.querySelector('#excuse-form')) {
   }
 
   $('#clear').addEventListener('click', clearLog);
-  $('#reset').addEventListener('click', () => {
+  $('#reset-all').addEventListener('click', () => {
     $('#excuse-form').reset();
     task.value = '';
     latest = '';

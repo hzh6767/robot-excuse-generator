@@ -93,7 +93,8 @@ async function exercise() {
   let resolve;
   stub(() => new Promise(done => { resolve = done; }));
   click('#copy');
-  click('#reset');
+  check(typeof $('#excuse-form').reset === 'function', 'form controls preserve the native reset method');
+  click('#reset-all');
   resolve();
   await flush();
   check(content() === initial && status() === '待机中' && $('#copy').disabled, 'late success ignored after reset');
