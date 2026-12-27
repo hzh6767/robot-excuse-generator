@@ -3,6 +3,6 @@
   "private": true,
   "scripts": {
     "check": "node --check app.js",
-    "test": "node tests/excuse.test.js"
+    "test": "node tests/excuse.test.js && node tests/browser.cjs"
   }
 }

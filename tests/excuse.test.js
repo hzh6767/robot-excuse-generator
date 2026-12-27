@@ -71,6 +71,28 @@ test('buildExcuse：所有紧急程度与场景组合都产出完整句式', () 
   }
 });
 
+test('相同任务连续生成也不重复日志中仍可见的借口', () => {
+  for (const urgency of Object.keys(pieces)) for (const context of Object.keys(places)) {
+    const recent = [];
+    for (let n = 0; n < 100; n++) {
+      const snapshot = recent.slice();
+      const result = buildExcuse('写周报', urgency, context, recent);
+      assert.ok(!recent.includes(result));
+      assert.deepStrictEqual(recent, snapshot);
+      recent.unshift(result);
+      recent.length = Math.min(6, recent.length);
+    }
+  }
+});
+
+test('无效选项使用默认的紧急程度和场景', () => {
+  for (const key of ['', undefined, null, 'other', 'constructor', ['high'], '__proto__']) {
+    const text = buildExcuse('任务', key, key);
+    assert.ok(text.includes(places.office));
+    assert.ok(pieces.mid.some(phrase => text.includes(phrase)));
+  }
+});
+
 test('rollConfidence：始终落在 61-96 的信度区间', () => {
   for (let i = 0; i < 500; i += 1) {
     const value = rollConfidence();

@@ -10,8 +10,14 @@ const places = {
 const endings = ['我会在系统重新获得勇气后第一时间处理。', '目前没有数据证明这不是一个合理的决定。', '请把这次延迟视为一次免费的流程优化。'];
 function pick(array) { return array[Math.floor(Math.random() * array.length)]; }
 function cleanTaskValue(value) { return String(value ?? '').trim() || TASK_FALLBACK; }
-function buildExcuse(cleanTask, urgency, context) {
-  return `关于“${cleanTask}”：我原本准备立刻完成，但${pick(pieces[urgency])}，而且${places[context]}。${pick(endings)}`;
+function buildExcuse(cleanTask, urgency, context, recent = []) {
+  const level = typeof urgency === 'string' && Object.hasOwn(pieces, urgency) ? urgency : 'mid';
+  const location = typeof context === 'string' && Object.hasOwn(places, context) ? context : 'office';
+  const candidates = pieces[level].flatMap(piece => endings.map(ending =>
+    `关于“${cleanTask}”：我原本准备立刻完成，但${piece}，而且${places[location]}。${ending}`
+  ));
+  const seen = new Set(recent.slice(0, candidates.length - 1));
+  return pick(candidates.filter(line => !seen.has(line)));
 }
 function rollConfidence() { return 61 + Math.floor(Math.random() * 36); }
 function addLog(target, text, confidence, cleanTask) {
@@ -42,7 +48,7 @@ async function copyText(text, source, isCurrent) {
       range.selectNodeContents(source);
       selection.removeAllRanges();
       selection.addRange(range);
-      if (selection.toString()) return '已选中，请手动复制';
+      if (selection.toString() === text) return '已选中，请手动复制';
     }
     return '请手动选择文本';
   }
@@ -62,24 +68,59 @@ if (typeof document !== 'undefined' && document.querySelector('#excuse-form')) {
   const log = $('#log');
   let latest = '';
   let copyRequest = 0;
+  const initial = { text: excuse.textContent, state: status.textContent, info: diagnostics.textContent };
+  let stateLabel = initial.state;
+
+  function resetFeedback() {
+    copyRequest++;
+    status.textContent = stateLabel;
+    for (const item of log.querySelectorAll('[role=status]')) item.textContent = '';
+  }
+
+  function display(item, recalled) {
+    latest = item.text;
+    stateLabel = recalled ? '已回看 · 保留原置信度' : '已生成 · 仅供甩锅';
+    resetFeedback();
+    excuse.textContent = latest;
+    diagnostics.textContent = item.context + ' · ' + item.urgency + ' · 置信度 ' + item.confidence + '% · 证据链暂无';
+    $('#copy').disabled = false;
+    for (const button of log.querySelectorAll('.recall')) button.removeAttribute('aria-current');
+  }
 
   async function copyEntry(text, source, feedback) {
-    const request = ++copyRequest;
+    resetFeedback();
+    const request = copyRequest;
     const message = await copyText(text, source, () => request === copyRequest);
     if (message && request === copyRequest) feedback.textContent = message;
   }
 
   $('#excuse-form').addEventListener('submit', (event) => {
     event.preventDefault();
-    copyRequest++;
     const cleanTask = cleanTaskValue(task.value);
-    latest = buildExcuse(cleanTask, $('#urgency').value, $('#context').value);
-    excuse.textContent = `“${latest}”`;
-    const confidence = rollConfidence();
-    status.textContent = '已生成 · 仅供甩锅';
-    diagnostics.textContent = `核心模块：借口引擎 · 置信度：${confidence}% · 证据链：暂无`;
-    $('#copy').disabled = false;
-    const entry = addLog(log, latest, confidence, cleanTask);
+    const urgency = $('#urgency');
+    const context = $('#context');
+    const recent = Array.from(log.querySelectorAll('.log-entry p'), p => p.textContent);
+    if (latest && !recent.includes(latest)) recent.unshift(latest);
+    const item = {
+      text: buildExcuse(cleanTask, urgency.value, context.value, recent),
+      confidence: rollConfidence(),
+      urgency: urgency.selectedOptions[0]?.textContent || '今天要交',
+      context: context.selectedOptions[0]?.textContent || '办公室'
+    };
+    display(item, false);
+    const entry = addLog(log, item.text, item.confidence, cleanTask);
+    entry.querySelector('strong').append(` · ${item.urgency} · ${item.context}`);
+    const recall = document.createElement('button');
+    recall.type = 'button';
+    recall.className = 'quiet recall';
+    recall.textContent = '回看';
+    recall.setAttribute('aria-label', `回看${cleanTask}的借口`);
+    recall.setAttribute('aria-current', 'true');
+    recall.addEventListener('click', () => {
+      display(item, true);
+      recall.setAttribute('aria-current', 'true');
+      $('#copy').focus();
+    });
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'quiet';
@@ -89,7 +130,7 @@ if (typeof document !== 'undefined' && document.querySelector('#excuse-form')) {
     feedback.setAttribute('role', 'status');
     const message = entry.querySelector('p');
     button.addEventListener('click', () => copyEntry(message.textContent, message, feedback));
-    entry.append(button, feedback);
+    entry.append(recall, button, feedback);
     $('#clear').disabled = false;
   });
 
@@ -97,13 +138,25 @@ if (typeof document !== 'undefined' && document.querySelector('#excuse-form')) {
     if (latest) copyEntry(latest, excuse, status);
   });
 
-  $('#clear').addEventListener('click', () => {
-    copyRequest++;
+  function clearLog() {
+    resetFeedback();
     $('#clear').disabled = true;
     task.focus();
     const empty = document.createElement('p');
     empty.className = 'empty';
     empty.textContent = '生成结果会出现在这里。';
     log.replaceChildren(empty);
+  }
+
+  $('#clear').addEventListener('click', clearLog);
+  $('#reset').addEventListener('click', () => {
+    $('#excuse-form').reset();
+    task.value = '';
+    latest = '';
+    stateLabel = initial.state;
+    excuse.textContent = initial.text;
+    diagnostics.textContent = initial.info;
+    $('#copy').disabled = true;
+    clearLog();
   });
 }
