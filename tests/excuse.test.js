@@ -111,4 +111,28 @@ test('addLog：没有占位文本时也能正常写入', () => {
   assert.ok(log.children[0].children[0].textContent.includes('置信度：88%'));
 });
 
-console.log('\n' + passed + ' passing');
+async function testCopy() {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  try {
+    let written;
+    const clipboard = { writeText: async text => { written = text; } };
+    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { clipboard } });
+    assert.strictEqual(await logic.copyText('较早的一条', null, () => true), '已复制');
+    assert.strictEqual(written, '较早的一条');
+    clipboard.writeText = async () => { throw new Error('denied'); };
+    // A stale clipboard response must never try to select a newer message.
+    assert.strictEqual(await logic.copyText('已过期', null, () => false), '');
+    globalThis.window = { getSelection: () => null };
+    assert.strictEqual(await logic.copyText('最新', null, () => true), '请手动选择文本');
+    passed++;
+  } finally {
+    delete globalThis.window;
+    if (previous) Object.defineProperty(globalThis, 'navigator', previous);
+    else delete globalThis.navigator;
+  }
+}
+
+testCopy().then(() => console.log('\n' + passed + ' passing')).catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});

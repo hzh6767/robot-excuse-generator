@@ -29,9 +29,28 @@ function addLog(target, text, confidence, cleanTask) {
   return entry;
 }
 
+async function copyText(text, source, isCurrent) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return isCurrent() ? '已复制' : '';
+  } catch {
+    if (!isCurrent()) return '';
+    // 在禁止剪贴板访问的页面保留选区，方便手机长按或键盘复制。
+    const selection = window.getSelection?.();
+    if (selection) {
+      const range = document.createRange();
+      range.selectNodeContents(source);
+      selection.removeAllRanges();
+      selection.addRange(range);
+      if (selection.toString()) return '已选中，请手动复制';
+    }
+    return '请手动选择文本';
+  }
+}
+
 // 浏览器直接打开 index.html 时走这段；Node 下只导出纯函数供测试使用。
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { pieces, places, endings, pick, cleanTaskValue, buildExcuse, rollConfidence, addLog, TASK_FALLBACK };
+  module.exports = { pieces, places, endings, pick, cleanTaskValue, buildExcuse, rollConfidence, addLog, copyText, TASK_FALLBACK };
 }
 
 if (typeof document !== 'undefined' && document.querySelector('#excuse-form')) {
@@ -44,6 +63,12 @@ if (typeof document !== 'undefined' && document.querySelector('#excuse-form')) {
   let latest = '';
   let copyRequest = 0;
 
+  async function copyEntry(text, source, feedback) {
+    const request = ++copyRequest;
+    const message = await copyText(text, source, () => request === copyRequest);
+    if (message && request === copyRequest) feedback.textContent = message;
+  }
+
   $('#excuse-form').addEventListener('submit', (event) => {
     event.preventDefault();
     copyRequest++;
@@ -54,21 +79,28 @@ if (typeof document !== 'undefined' && document.querySelector('#excuse-form')) {
     status.textContent = '已生成 · 仅供甩锅';
     diagnostics.textContent = `核心模块：借口引擎 · 置信度：${confidence}% · 证据链：暂无`;
     $('#copy').disabled = false;
-    addLog(log, latest, confidence, cleanTask);
+    const entry = addLog(log, latest, confidence, cleanTask);
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'quiet';
+    button.textContent = '复制这条';
+    button.setAttribute('aria-label', `复制这条借口：${cleanTask}`);
+    const feedback = document.createElement('span');
+    feedback.setAttribute('role', 'status');
+    const message = entry.querySelector('p');
+    button.addEventListener('click', () => copyEntry(message.textContent, message, feedback));
+    entry.append(button, feedback);
+    $('#clear').disabled = false;
   });
 
-  $('#copy').addEventListener('click', async () => {
-    if (!latest) return;
-    const request = ++copyRequest;
-    try {
-      await navigator.clipboard.writeText(latest);
-      if (request === copyRequest) status.textContent = '已复制到剪贴板';
-    } catch {
-      if (request === copyRequest) status.textContent = '复制失败，请手动选择文本';
-    }
+  $('#copy').addEventListener('click', () => {
+    if (latest) copyEntry(latest, excuse, status);
   });
 
   $('#clear').addEventListener('click', () => {
+    copyRequest++;
+    $('#clear').disabled = true;
+    task.focus();
     const empty = document.createElement('p');
     empty.className = 'empty';
     empty.textContent = '生成结果会出现在这里。';
